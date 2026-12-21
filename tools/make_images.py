@@ -1,6 +1,7 @@
 # Draws the README art: python tools/make_images.py <repo folder>
 # From docs/screenshots/*-src.png (in-game shots) and docs/menu.png: docs/banner.png (1280x720),
-# docs/flood-night.png and docs/flood-fog.png (1280x720, the HUD cropped off). Needs Pillow and Windows fonts.
+# docs/flood-night.png and docs/flood-fog.png (1280x720, the HUD cropped off), docs/gallery-menu.png (1280x720)
+# and docs/icon.png (256x256). Needs Pillow and Windows fonts.
 import sys
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
@@ -81,4 +82,46 @@ x, y = 1280 - w - 70, (720 - menu.height) // 2
 shadow(c, (x, y, x + w, y + menu.height), 14, 30)
 c.alpha_composite(menu, (x, y))
 c.convert('RGB').save(docs + 'banner.png')
+
+def gradient(w, h):
+    img = Image.new('RGBA', (w, h))
+    d = ImageDraw.Draw(img)
+    for x in range(w):
+        t = x / (w - 1) * 2
+        d.line([(x, 0), (x, h)], fill=lerp(PURPLE, MAGENTA, t) if t < 1 else lerp(MAGENTA, ORANGE, t - 1))
+    return img
+
+
+# gallery: both menu pages on the gradient
+g = gradient(1280, 720)
+text(g, (640, 48), 'Press F8 for the menu', font(BOLD, 52), anchor='ma')
+text(g, (640, 122), 'Pick a height or a preset, and how fast the water moves', font(REG, 26), anchor='ma')
+for i, name in enumerate(['menu.png', 'menu-settings.png']):
+    m = Image.open(docs + name).convert('RGB')
+    h = 520
+    m = rounded(m.resize((round(m.width * h / m.height), h), Image.LANCZOS), 14)
+    x = 640 - m.width - 30 if i == 0 else 670
+    shadow(g, (x, 178, x + m.width, 178 + h), 14, 26)
+    g.alpha_composite(m, (x, 178))
+g.convert('RGB').save(docs + 'gallery-menu.png')
+
+# icon: the gradient tile with three waves, the top one rising
+import math
+n, k = 256, 4
+big = Image.new('RGBA', (n * k, n * k), (0, 0, 0, 0))
+mask = Image.new('L', big.size, 0)
+ImageDraw.Draw(mask).rounded_rectangle([0, 0, n * k - 1, n * k - 1], 46 * k, fill=255)
+big.paste(gradient(n * k, n * k), (0, 0), mask)
+for row, y in enumerate([90, 136, 182]):
+    # a smooth stroke: dense round dabs along the curve, on its own layer, then faded for the lower waves
+    layer = Image.new('L', big.size, 0)
+    d = ImageDraw.Draw(layer)
+    r = 8.5 * k
+    for i in range(0, 1601):
+        x = 50 + i / 1600 * 156
+        yy = y + 12 * math.sin((x - 50) / 156 * 3 * math.pi)
+        d.ellipse([x * k - r, yy * k - r, x * k + r, yy * k + r], fill=255)
+    white = Image.new('RGBA', big.size, (255, 255, 255, 255))
+    big.paste(white, (0, 0), layer.point(lambda v: v * (255 - row * 60) // 255))
+big.resize((n, n), Image.LANCZOS).save(docs + 'icon.png')
 print('done')
